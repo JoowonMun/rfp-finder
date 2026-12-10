@@ -4,6 +4,7 @@
   python scout.py setup-notion --parent-page <노션 페이지 URL 또는 ID>
   python scout.py candidates
   python scout.py fetch   --run <run_dir>
+  python scout.py history --run <run_dir> --key <공고키> [--agency 수요기관] [--keyword 단어 ...]
   python scout.py publish --run <run_dir> --key <공고키>
   python scout.py summary --run <run_dir>
 """
@@ -19,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from rfp_finder import excluded, g2b_api, paths  # noqa: E402
+from rfp_finder import excluded, g2b_api, history, paths  # noqa: E402
 from rfp_finder.analysis import AnalysisError, validate_analysis  # noqa: E402
 from rfp_finder.config import ConfigError, config_path, load_config, load_secrets  # noqa: E402
 from rfp_finder.fetch import fetch_documents, safe_filename  # noqa: E402
@@ -187,6 +188,21 @@ def cmd_fetch(args, ctx) -> dict:
     return {"converted": ok, "failed": len(docs) - ok, "docs": {k: {"ok": d["ok"], "excerpt_path": d["excerpt_path"]} for k, d in docs.items()}}
 
 
+def cmd_history(args, ctx) -> dict:
+    """고도화 사업의 이전 수행업체 후보: 발주기관의 최근 3년 계약 중 사업명이 겹치는 것."""
+    secrets = load_secrets()
+    notice = next((n for n in _selected(Path(args.run)) if n.key == args.key), None)
+    if notice is None:
+        raise CliError(f"candidates.json 에 없는 키: {args.key}")
+    agency = (args.agency or notice.agency).strip()
+    keywords = args.keyword or history.title_keywords(notice.title)
+    contracts, failed = history.agency_contracts(secrets.data_go_kr_service_key, agency, ctx["now"].date())
+    found = history.related(contracts, keywords)
+    _log(f"history {notice.key}: {agency} 계약 {len(contracts)}건 중 관련 {len(found)}건 (조회 실패 구간 {failed})")
+    return {"key": notice.key, "agency": agency, "keywords": keywords, "years": history.YEARS,
+            "total": len(contracts), "failed_windows": failed, "contracts": found}
+
+
 def cmd_publish(args, ctx) -> dict:
     run_dir = Path(args.run)
     cfg = load_config()
@@ -274,6 +290,11 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("candidates")
     for name in ("fetch", "summary"):
         sub.add_parser(name).add_argument("--run", required=True)
+    s = sub.add_parser("history")
+    s.add_argument("--run", required=True)
+    s.add_argument("--key", required=True)
+    s.add_argument("--agency", help="수요기관명 (기본: 공고의 발주기관)")
+    s.add_argument("--keyword", action="append", help="사업명에서 찾을 단어, 여러 번 지정 (기본: 공고명에서 추출)")
     s = sub.add_parser("publish")
     s.add_argument("--run", required=True)
     s.add_argument("--key", required=True)
@@ -283,7 +304,7 @@ def _parser() -> argparse.ArgumentParser:
 
 COMMANDS = {
     "doctor": cmd_doctor, "setup-notion": cmd_setup_notion, "candidates": cmd_candidates,
-    "fetch": cmd_fetch, "publish": cmd_publish, "summary": cmd_summary,
+    "fetch": cmd_fetch, "history": cmd_history, "publish": cmd_publish, "summary": cmd_summary,
 }
 
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 DETAIL_TEXT = ("overview", "evaluation")
 # 노션 '사업유형' 태그로 쓰는 값 (공고마다 하나)
-PROJECT_TYPES = ("AI 구축", "AI 개발 컨설팅", "ISP", "ISMP", "전략·마스터플랜", "PMO", "연구용역")
+PROJECT_TYPES = ("AI 구축", "AI 고도화", "AI 개발 컨설팅", "ISP", "ISMP", "전략·마스터플랜", "PMO", "연구용역")
 DETAIL_LIST = ("requirements", "why_fit", "gaps", "eligibility_risks")
 
 
@@ -49,6 +49,13 @@ def validate_analysis(data: dict) -> dict:
             raise AnalysisError('detail.requirements 항목은 문자열 또는 {"title": 문자열, "details": [문자열]} 이어야 함')
     if not isinstance(detail["rfp_read"], bool):
         raise AnalysisError("detail.rfp_read 는 true/false 여야 함")
+    previous = detail.get("previous")
+    if previous is not None:
+        if not isinstance(previous, list) or not all(
+            isinstance(p, dict) and isinstance(p.get("name"), str) and isinstance(p.get("vendor"), str)
+            and all(isinstance(v, str) for v in p.values()) for p in previous
+        ):
+            raise AnalysisError('detail.previous 는 [{"date", "name", "vendor", "amount"}] 문자열 목록이어야 함')
     checklist = detail.get("eligibility_checklist")
     if checklist is not None:
         if not isinstance(checklist, list) or not all(

@@ -36,7 +36,7 @@ DB_PROPERTIES: dict[str, dict] = {
     "적합도": _select({"★★★": "green", "★★": "yellow", "★": "gray"}),
     "사업유형": {"select": {"options": [
         {"name": n, "color": c} for n, c in [
-            ("AI 구축", "green"), ("AI 개발 컨설팅", "blue"), ("ISP", "orange"), ("ISMP", "brown"),
+            ("AI 구축", "green"), ("AI 고도화", "red"), ("AI 개발 컨설팅", "blue"), ("ISP", "orange"), ("ISMP", "brown"),
             ("전략·마스터플랜", "pink"), ("PMO", "purple"), ("연구용역", "gray"),
         ]]}},
     "제안요청서": {"files": {}},
@@ -282,6 +282,15 @@ def build_blocks(analysis: dict, doc: DocResult, notice: Notice, today: date) ->
 
     blocks.append(_block("heading_3", "📌 사업 개요"))
     blocks.append(_overview_box(d.get("overview")))
+
+    previous = d.get("previous") or []
+    if previous or analysis.get("type") == "AI 고도화":
+        blocks.append(_block("heading_3", "🏢 기존 사업"))
+        for p in previous:
+            parts = [p.get("date"), p.get("name"), f"**{p['vendor']}**" if p.get("vendor") else "", p.get("amount")]
+            blocks.append(_block("bulleted_list_item", " · ".join(x for x in parts if x)))
+        if not previous:
+            blocks.append(_block("paragraph", "나라장터 최근 3년 계약에서 이전 수행업체를 확인하지 못함"))
 
     blocks.append(_block("heading_3", "📋 주요 요구사항"))
     reqs = d.get("requirements", []) or []

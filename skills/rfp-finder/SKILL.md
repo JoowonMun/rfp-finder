@@ -55,8 +55,17 @@ SCOUT fetch --run "<run_dir>"    → 공고별 ok / excerpt_path
 1. 메타데이터(공고명·기관·예산·마감·구분)를 확인한다.
 2. `fetch` 결과에서 그 공고가 `ok: true`면 `excerpt_path` 파일을 **처음부터 끝까지** 읽는다. 제안요청서 전문이라 길면(수만~십수만 자) Read의 offset/limit으로 나눠 끝까지 읽는다. 요구사항 세부내용 표와 평가 기준은 문서 뒷부분에 있으니 앞부분만 읽고 멈추지 않는다. `ok: false`면 메타데이터만으로 판단하고 `rfp_read: false`로 둔다.
 3. 팀 정보는 `home`의 `config.yaml` → `team.capabilities`, `team.past_projects`.
-4. `references/analysis-guide.md` 기준으로 분석 JSON을 만들어 `<run_dir>/analysis/<공고키>.json`에 저장한다. (`<공고키>`는 candidates의 `key` 그대로, 파일명에 못 쓰는 문자는 `_`로)
-5. 바로 업로드: `SCOUT publish --run "<run_dir>" --key "<공고키>"`
+4. **고도화 사업이면 이전 수행업체를 찾는다.** 기존에 구축된 시스템·서비스를 개선·확장하는 사업(제목에 '고도화·2차·확장'이 있거나 제안요청서가 기존 시스템을 전제)이고 적합도가 1 이상일 때만:
+   ```
+   SCOUT history --run "<run_dir>" --key "<공고키>"
+   ```
+   - 2분쯤 걸리니 명령 timeout을 600000ms로 준다.
+   - 발주기관이 조달청처럼 대행 기관이면 `--agency "<실제 수요기관명>"`을 붙인다.
+   - 관련 계약이 안 나오면 제안요청서에 적힌 기존 시스템 이름으로 한 번 더: `--keyword "<단어>" --keyword "<단어>"`
+   - 결과에서 **같은 시스템을 만든 계약만** 골라 `detail.previous`에 넣는다(감리·장비 구매·단순 운영 계약 제외). 확실하지 않으면 넣지 않는다.
+   - 명령이 실패해도 분석은 계속하고, `previous`는 `[]`로 둔다.
+5. `references/analysis-guide.md` 기준으로 분석 JSON을 만들어 `<run_dir>/analysis/<공고키>.json`에 저장한다. (`<공고키>`는 candidates의 `key` 그대로, 파일명에 못 쓰는 문자는 `_`로)
+6. 바로 업로드: `SCOUT publish --run "<run_dir>" --key "<공고키>"`
    - 오류가 `분석 JSON 오류`면 그 필드를 고쳐 다시 publish.
    - `skipped_duplicate`는 정상(다른 사람이 먼저 올림).
    - `excluded`는 정상: 적합도 0(맞지 않음)은 노션 표에 올리지 않고 로컬 제외 기록에만 남긴다. ★(1)부터는 표에 올라간다.

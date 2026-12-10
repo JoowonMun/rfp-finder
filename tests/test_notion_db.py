@@ -567,3 +567,20 @@ def test_ensure_properties_noop_when_complete():
     s = FakeSession([Resp({"properties": DB_PROPERTIES})])
     assert NotionClient("tok", session=s).ensure_properties("db1") == []
     assert len(s.calls) == 1
+
+
+def test_upgrade_project_shows_previous_vendor():
+    from rfp_finder.notion_db import build_blocks
+
+    analysis = {"fit": 1, "type": "AI 고도화", "detail": {
+        "previous": [{"date": "2026년 2월", "name": "AI 콜봇 구축 사업", "vendor": "(주)이씨에스텔레콤", "amount": "7억 7,770만 원"}]}}
+    item = notice()
+    doc = DocResult(ok=True)
+    text = str(build_blocks(analysis, doc, item, date(2026, 12, 10)))
+    assert "기존 사업" in text and "(주)이씨에스텔레콤" in text
+
+    analysis["detail"]["previous"] = []
+    assert "확인하지 못함" in str(build_blocks(analysis, doc, item, date(2026, 12, 10)))
+
+    analysis["type"] = "AI 구축"
+    assert "기존 사업" not in str(build_blocks(analysis, doc, item, date(2026, 12, 10)))
