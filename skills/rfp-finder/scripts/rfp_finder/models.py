@@ -26,6 +26,7 @@ class Notice:
     category: str
     detail_url: str
     attachments: list[Attachment] = field(default_factory=list)
+    deadline_is_opening: bool = False  # 마감일시가 없어 개찰일시를 넣은 경우(직찰 공고)
 
     def to_dict(self) -> dict:
         d = asdict(self)

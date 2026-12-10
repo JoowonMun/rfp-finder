@@ -210,3 +210,16 @@ def test_gives_up_after_retries(monkeypatch):
     with pytest.raises(G2BApiError, match="SSLError"):
         g2b_api.fetch_prespecs("key", date(2026, 12, 1), date(2026, 12, 2), session=session)
     assert session.calls == len(g2b_api.RETRY_DELAYS) + 1
+
+
+def test_parse_bid_uses_opening_time_when_close_time_is_empty():
+    # 직찰 공고는 bidClseDt 가 비어 있고 opengDt 만 온다
+    n = parse_bid({"bidNtceNo": "A", "bidClseDt": "", "opengDt": "2026-12-21 11:00:00"})
+    assert n.deadline == datetime(2026, 12, 21, 11, 0)
+    assert n.deadline_is_opening is True
+
+
+def test_parse_bid_prefers_close_time():
+    n = parse_bid({"bidNtceNo": "A", "bidClseDt": "2026-12-20 10:00:00", "opengDt": "2026-12-21 11:00:00"})
+    assert n.deadline == datetime(2026, 12, 20, 10, 0)
+    assert n.deadline_is_opening is False

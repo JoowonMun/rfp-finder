@@ -41,10 +41,11 @@ SCOUT doctor
 ## 2. 수집과 문서 준비
 
 ```
-SCOUT candidates                 → run_dir, selected, overflow, warnings
+SCOUT candidates                 → run_dir, selected, overflow, deleted_expired, warnings
 SCOUT fetch --run "<run_dir>"    → 공고별 ok / excerpt_path
 ```
 
+- `candidates`는 마감이 지난 노션 행(본공고 7일, 사전규격 30일 경과)을 휴지통으로 보낸다. `deleted_expired`가 0보다 크면 마지막 보고에 "지난 공고 n건 정리"라고 적는다.
 - `selected`가 0이면 "새로 볼 공고 없음"이라고 보고하고 끝낸다.
 - `warnings`가 있으면 기억해 두었다가 마지막 보고에 포함한다 (예: 입찰공고 API 키 미승인).
 

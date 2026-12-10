@@ -136,11 +136,20 @@ def cmd_candidates(args, ctx) -> dict:
         except g2b_api.G2BApiError as e:
             warnings.append(f"사전규격 수집 실패: {e}")
 
-    existing = _notion(ctx, secrets).existing_keys(db) | excluded.load_keys()
+    notion = _notion(ctx, secrets)
+    existing = notion.existing_keys(db) | excluded.load_keys()
+    deleted = 0
+    cleanup_warnings: list[str] = []
+    try:
+        deleted = notion.archive_expired(db, now.date())
+    except NotionError as e:  # 정리에 실패해도 수집은 계속
+        cleanup_warnings.append(f"지난 공고 정리 실패: {e}")
     selected, overflow = select_candidates(notices, existing, cfg, now)
     new_count = len({n.key for n in notices} - existing)
 
     run_dir = paths.new_run_dir()
+    collect_failed = len(warnings)
+    warnings += cleanup_warnings
     _write_json(run_dir / "candidates.json", {
         "selected": [n.to_dict() for n in selected],
         "overflow": [n.to_dict() for n in overflow],
@@ -148,9 +157,9 @@ def cmd_candidates(args, ctx) -> dict:
     })
     sources = 1 + int(cfg.include_pre_spec)
     result = {
-        "ok": not (len(warnings) >= sources and not notices),  # 수집이 전부 실패하면 '새 공고 없음'이 아님
+        "ok": not (collect_failed >= sources and not notices),  # 수집이 전부 실패하면 '새 공고 없음'이 아님
         "run_dir": str(run_dir), "collected": len(notices), "new": new_count,
-        "selected": len(selected), "overflow": len(overflow), "warnings": warnings,
+        "selected": len(selected), "overflow": len(overflow), "deleted_expired": deleted, "warnings": warnings,
     }
     _log(f"candidates: {result}")
     return result

@@ -4,7 +4,7 @@ from __future__ import annotations
 import mimetypes
 import re
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import requests
@@ -17,6 +17,8 @@ TEXT_LIMIT = 2000
 FILE_NAME_LIMIT = 100
 
 FIT_LABEL = {3: "★★★", 2: "★★", 1: "★"}
+# 마감일이 이만큼(일) 지난 행은 휴지통으로. 사전규격의 마감일은 의견 마감이라 본공고를 기다릴 여유를 더 둔다
+KEEP_DAYS = {"본공고": 7, "사전규격": 30}
 
 
 def _select(options: dict[str, str]) -> dict:
@@ -193,13 +195,17 @@ def _won(v: int | None) -> str:
 
 def _deadline_card(notice: Notice, today: date) -> dict:
     label = "의견마감" if notice.kind == "prespec" else "마감"
+    if notice.deadline_is_opening:
+        label = "개찰"
     if not notice.deadline:
         return _card(label, "미기재", [], "⏰", "orange_background")
     days = (notice.deadline.date() - today).days
     dday = "D-day" if days == 0 else (f"D-{days}" if days > 0 else f"D+{-days}")
     d = notice.deadline
-    return _card(label, dday, [f"({today:%m.%d} 기준)", f"{d:%m.%d}({WEEKDAY[d.weekday()]}) {d:%H:%M}"],
-                 "⏰", "orange_background")
+    sub = [f"({today:%m.%d} 기준)", f"{d:%m.%d}({WEEKDAY[d.weekday()]}) {d:%H:%M}"]
+    if notice.deadline_is_opening:
+        sub.append("제출 마감은 더 빠를 수 있음")
+    return _card(label, dday, sub, "⏰", "orange_background")
 
 
 OVERVIEW_FIELDS = [("client", "발주"), ("content", "내용"), ("period", "기간"), ("budget", "예산"), ("contract", "계약")]
@@ -399,6 +405,24 @@ class NotionClient:
                 self._request("PATCH", f"/pages/{row['id']}", json={"archived": True})
                 n += 1
         return n
+
+    def archive_expired(self, database_id: str, today: date) -> int:
+        """마감이 KEEP_DAYS 넘게 지난 행을 휴지통으로 (노션에서 30일 안에 복구 가능). 마감일 없는 행은 둔다."""
+        rules = [{"and": [
+            {"property": "구분", "select": {"equals": kind}},
+            {"property": "마감일", "date": {"before": (today - timedelta(days=days)).isoformat()}},
+        ]} for kind, days in KEEP_DAYS.items()]
+        body: dict = {"page_size": 100, "filter": {"or": rules}}
+        ids: list[str] = []
+        while True:  # 지우면서 넘기면 커서가 어긋나므로 먼저 다 모은다
+            data = self._request("POST", f"/databases/{database_id}/query", json=body)
+            ids += [row["id"] for row in data.get("results", [])]
+            if not data.get("has_more"):
+                break
+            body = {**body, "start_cursor": data["next_cursor"]}
+        for page_id in ids:
+            self._request("PATCH", f"/pages/{page_id}", json={"archived": True})
+        return len(ids)
 
     def ensure_properties(self, database_id: str) -> list[str]:
         """예전에 만든 표에 새로 생긴 열(예: 사업기간·사업유형)을 추가하고, 없앤 열(한줄 요약)은 지운다."""

@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from rfp_finder.models import Attachment, DocResult, Notice
+from rfp_finder.notion_db import _deadline_card
 from rfp_finder.notion_db import (
     DB_PROPERTIES,
     NotionClient,
@@ -584,3 +585,26 @@ def test_upgrade_project_shows_previous_vendor():
 
     analysis["type"] = "AI 구축"
     assert "기존 사업" not in str(build_blocks(analysis, doc, item, date(2026, 12, 10)))
+
+
+def test_deadline_card_says_when_date_is_opening_time():
+    n = notice()
+    n.deadline_is_opening = True
+    card = _deadline_card(n, date(2026, 11, 1))
+    text = "".join(r["text"]["content"] for r in card["callout"]["rich_text"])
+    assert text.startswith("개찰")
+    assert "제출 마감은 더 빠를 수 있음" in text
+
+
+def test_archive_expired_trashes_old_rows_with_grace_by_kind():
+    s = FakeSession([
+        Resp({"results": [{"id": "p1"}], "has_more": True, "next_cursor": "c2"}),
+        Resp({"results": [{"id": "p2"}], "has_more": False}),
+        Resp({}), Resp({}),
+    ])
+    assert NotionClient("tok", session=s).archive_expired("db1", date(2026, 12, 31)) == 2
+    rules = s.calls[0][2]["json"]["filter"]["or"]
+    got = {r["and"][0]["select"]["equals"]: r["and"][1]["date"]["before"] for r in rules}
+    assert got == {"본공고": "2026-12-24", "사전규격": "2026-12-01"}  # 본공고 7일, 사전규격 30일
+    assert [(c[0], c[1].rsplit("/", 1)[1], c[2]["json"]) for c in s.calls[2:]] == [
+        ("PATCH", "p1", {"archived": True}), ("PATCH", "p2", {"archived": True})]

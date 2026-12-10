@@ -64,6 +64,8 @@ def parse_bid(item: dict) -> Notice:
         if url:
             name = (item.get(f"ntceSpecFileNm{i}") or "").strip() or f"첨부{i}"
             atts.append(Attachment(name=name, url=url))
+    closes = _dt(item.get("bidClseDt"))
+    opens = _dt(item.get("opengDt"))
     return Notice(
         kind="bid",
         key=f"{no}-{ord_}",
@@ -72,7 +74,8 @@ def parse_bid(item: dict) -> Notice:
         title=(item.get("bidNtceNm") or "").strip(),
         agency=(item.get("ntceInsttNm") or item.get("dminsttNm") or "").strip(),
         budget_krw=parse_budget(item.get("asignBdgtAmt")) or parse_budget(item.get("presmptPrce")),
-        deadline=_dt(item.get("bidClseDt")),
+        deadline=closes or opens,
+        deadline_is_opening=closes is None and opens is not None,
         posted_at=_dt(item.get("bidNtceDt")),
         category=(item.get("srvceDivNm") or item.get("ntceKindNm") or "").strip(),
         detail_url=(item.get("bidNtceDtlUrl") or item.get("bidNtceUrl") or "").strip(),

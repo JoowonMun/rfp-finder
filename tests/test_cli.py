@@ -49,6 +49,9 @@ class FakeNotion:
     def existing_keys(self, db):
         return set(self.existing)
 
+    def archive_expired(self, db, today):
+        return 0
+
     def has_key(self, db, key):
         return key in self.existing
 
@@ -321,3 +324,22 @@ def test_summary_counts_announcement_only_as_rfp_failed(home, capsys):
     run(capsys, ["publish", "--run", run_dir, "--key", "B1"], notion=notion)
     code, out = run(capsys, ["summary", "--run", run_dir])
     assert out["published"] == 1 and out["rfp_failed"] == 1
+
+
+def test_candidates_cleans_up_expired_rows(home, capsys):
+    class Old(FakeNotion):
+        def archive_expired(self, db, today):
+            return 3
+    code, out = run(capsys, ["candidates"], api=FakeApi([mk("B1", "AI 전략")], []), notion=Old())
+    assert code == 0 and out["deleted_expired"] == 3
+
+
+def test_candidates_continues_when_cleanup_fails(home, capsys):
+    from rfp_finder.notion_db import NotionError
+
+    class Broken(FakeNotion):
+        def archive_expired(self, db, today):
+            raise NotionError("노션 API 오류 HTTP 403")
+    code, out = run(capsys, ["candidates"], api=FakeApi([mk("B1", "AI 전략")], []), notion=Broken())
+    assert code == 0 and out["selected"] == 1
+    assert any("지난 공고 정리 실패" in w for w in out["warnings"])
