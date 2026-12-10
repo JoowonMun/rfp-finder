@@ -148,7 +148,7 @@ def dash(fit=3, doc=OK_DOC, n=None, **detail):
 def test_build_blocks_failed_warning():
     blocks = dash(doc=FAIL_DOC)
     assert blocks[0]["type"] == "callout"
-    assert _plain(blocks[0]["callout"]["rich_text"]) == "⚠ 제안요청서 변환 실패 — 원문 직접 확인 필요"
+    assert _plain(blocks[0]["callout"]["rich_text"]) == "제안요청서 변환 실패 — 원문 직접 확인 필요"
 
 
 def test_dashboard_cards():

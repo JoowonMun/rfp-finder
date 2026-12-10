@@ -1,6 +1,7 @@
 """조달청 공공데이터포털 OpenAPI 클라이언트. 필드 이름은 docs/api-notes.md 참고."""
 from __future__ import annotations
 
+import time
 from datetime import date, datetime, timedelta
 
 import requests
@@ -12,6 +13,7 @@ BID_ATCH_URL = "https://apis.data.go.kr/1230000/ad/BidPublicInfoService02/getBid
 PRESPEC_URL = "https://apis.data.go.kr/1230000/ao/HrcspSsstndrdInfoService/getPublicPrcureThngInfoServc"
 PAGE_SIZE = 999  # API 허용 최대치. 30일치(수만 건)도 수십 번 요청으로 끝남
 TIMEOUT = 30
+RETRY_DELAYS = (5, 15, 45)  # 연결 실패 시 이만큼(초) 쉬고 다시 시도
 
 
 class G2BApiError(Exception):
@@ -78,12 +80,12 @@ def parse_bid(item: dict) -> Notice:
     )
 
 
-PRESPEC_URL = "https://www.g2b.go.kr/link/PRVA004_02/single/?bfSpecRegNo={no}"
+PRESPEC_DETAIL_URL = "https://www.g2b.go.kr/link/PRVA004_02/single/?bfSpecRegNo={no}"
 
 
 def prespec_url(reg_no: str) -> str:
     """사전규격 상세 화면 주소. API 응답에는 없어서 등록번호로 만든다(본공고 링크와 같은 /single/ 형식)."""
-    return PRESPEC_URL.format(no=reg_no) if reg_no else ""
+    return PRESPEC_DETAIL_URL.format(no=reg_no) if reg_no else ""
 
 
 def parse_prespec(item: dict) -> Notice:
@@ -139,6 +141,16 @@ def _fetch_all(url: str, parser, service_key: str, start: date, end: date, sessi
     return out
 
 
+def _get(session, url: str, params: dict):
+    """연결 오류(SSLError, 타임아웃 등)는 간헐적이라 몇 번 더 시도한다. 한 번 끊겼다고 수집 전체가 실패하지 않게."""
+    for delay in RETRY_DELAYS:
+        try:
+            return session.get(url, params=params, timeout=TIMEOUT)
+        except requests.RequestException:
+            time.sleep(delay)
+    return session.get(url, params=params, timeout=TIMEOUT)
+
+
 def _fetch_window(url: str, parser, service_key: str, start: date, end: date, session, keep) -> list[Notice]:
     out: list[Notice] = []
     page = 1
@@ -153,7 +165,7 @@ def _fetch_window(url: str, parser, service_key: str, start: date, end: date, se
             "inqryEndDt": end.strftime("%Y%m%d") + "2359",
         }
         try:
-            resp = session.get(url, params=params, timeout=TIMEOUT)
+            resp = _get(session, url, params)
         except requests.RequestException as e:
             raise G2BApiError(f"조달청 API 요청 실패: {type(e).__name__}") from None
         try:
@@ -180,7 +192,7 @@ def fetch_bid_attachments(service_key: str, bid_no: str, bid_ord: str, session=r
     params = {"serviceKey": service_key, "pageNo": 1, "numOfRows": 50, "type": "json",
               "inqryDiv": 2, "bidNtceNo": bid_no, "bidNtceOrd": bid_ord}
     try:
-        resp = session.get(BID_ATCH_URL, params=params, timeout=TIMEOUT)
+        resp = _get(session, BID_ATCH_URL, params)
         payload = resp.json()
     except (requests.RequestException, ValueError):
         raise G2BApiError("첨부파일정보 조회 실패") from None

@@ -145,3 +145,68 @@ def test_fetch_splits_long_range_into_windows():
             return FakeResp({"response": {"header": {"resultCode": "00"}, "body": {"items": "", "totalCount": 0}}})
     g2b_api.fetch_prespecs("K", date(2026, 11, 1), date(2026, 11, 20), session=S())
     assert seen == [("202611010000", "202611072359"), ("202611080000", "202611142359"), ("202611150000", "202611202359")]
+
+
+def test_fetch_prespecs_calls_openapi_not_detail_page():
+    """상세 화면 주소 상수가 API 주소를 덮어써 수집이 통째로 실패한 적이 있음."""
+    from datetime import date
+
+    from rfp_finder.g2b_api import fetch_prespecs
+
+    called = []
+
+    class Session:
+        def get(self, url, **kwargs):
+            called.append(url)
+            raise RuntimeError("stop")
+
+    try:
+        fetch_prespecs("key", date(2026, 11, 1), date(2026, 11, 2), session=Session())
+    except Exception:
+        pass
+    assert called and called[0].startswith("https://apis.data.go.kr/")
+
+
+class _Flaky:
+    """처음 fails 번은 SSLError, 그다음은 빈 정상 응답."""
+
+    def __init__(self, fails):
+        self.fails, self.calls = fails, 0
+
+    def get(self, url, **kwargs):
+        import requests
+
+        self.calls += 1
+        if self.calls <= self.fails:
+            raise requests.exceptions.SSLError("boom")
+
+        class Resp:
+            status_code = 200
+
+            def json(self):
+                return {"response": {"header": {"resultCode": "00"}, "body": {"items": [], "totalCount": 0}}}
+
+        return Resp()
+
+
+def test_connection_error_is_retried(monkeypatch):
+    from datetime import date
+
+    from rfp_finder import g2b_api
+
+    monkeypatch.setattr(g2b_api.time, "sleep", lambda s: None)
+    session = _Flaky(fails=2)
+    assert g2b_api.fetch_prespecs("key", date(2026, 12, 1), date(2026, 12, 2), session=session) == []
+    assert session.calls == 3
+
+
+def test_gives_up_after_retries(monkeypatch):
+    from datetime import date
+
+    from rfp_finder import g2b_api
+
+    monkeypatch.setattr(g2b_api.time, "sleep", lambda s: None)
+    session = _Flaky(fails=99)
+    with pytest.raises(G2BApiError, match="SSLError"):
+        g2b_api.fetch_prespecs("key", date(2026, 12, 1), date(2026, 12, 2), session=session)
+    assert session.calls == len(g2b_api.RETRY_DELAYS) + 1

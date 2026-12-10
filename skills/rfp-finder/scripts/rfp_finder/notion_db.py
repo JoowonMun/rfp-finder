@@ -268,9 +268,9 @@ def build_blocks(analysis: dict, doc: DocResult, notice: Notice, today: date) ->
     label, color = FIT_CARD[fit]
     blocks: list[dict] = []
     if not doc.ok:
-        blocks.append(_callout("⚠ 제안요청서 변환 실패 — 원문 직접 확인 필요", "⚠️", "red_background"))
+        blocks.append(_callout("제안요청서 변환 실패 — 원문 직접 확인 필요", "⚠️", "red_background"))
     elif not rfp_read(analysis, doc):
-        blocks.append(_callout("⚠ 첨부에서 제안요청서를 찾지 못해 공고문만 보고 판단 — 원문 직접 확인 필요", "⚠️", "red_background"))
+        blocks.append(_callout("첨부에서 제안요청서를 찾지 못해 공고문만 보고 판단 — 원문 직접 확인 필요", "⚠️", "red_background"))
 
     duration = d.get("duration") or ""
     blocks.append(_columns([
